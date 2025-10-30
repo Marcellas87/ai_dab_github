@@ -40,8 +40,8 @@
             <select id="modeSelect"
                 class="border border-slate-800 bg-slate-950/70 text-slate-200 px-2 py-2 rounded-lg cursor-pointer">
                 <option value="normal">Normal</option>
-                <option value="timed">Timed Challenge</option>
-                <option value="blind">Blind Mode</option>
+                <option value="timed">Timer</option>
+                <option value="blind">Lineless</option>
             </select>
 
             <!-- Timer display -->
@@ -238,7 +238,8 @@
                     if (hoverable) {
                         lineEl.classList.add('hover:stroke-yellow-500', 'cursor-pointer');
                     } else lineEl.classList.add('cursor-default');
-                } else {
+                }
+                else {
                     lineEl.classList.add('cursor-default');
                     if (owner === HUMAN) lineEl.classList.add('stroke-green-500');
                     else lineEl.classList.add('stroke-red-500');
@@ -349,7 +350,8 @@
                         };
                     }
                     return best;
-                } else {
+                }
+                else {
                     let best = {
                         score: Infinity,
                         move: null
@@ -366,6 +368,7 @@
                     return best;
                 }
             }
+            // ===== Pure Minimax (no depth) =====
 
             function play(i, who) {
                 if (over || edgesTaken[i]) return;
@@ -397,7 +400,7 @@
                     }
                     else { //timer
                         setNote("Your turn.");
-                        if (mode === "timed") startTimer(); // restart timer for next turn
+                        if (mode === "timed") startTimer(); // restart timer next turn
                     }
                 }
             }
@@ -412,7 +415,7 @@
             // }
 
             function aiMove() {
-                if (over || player !== AI) return;
+                if (over || player !== AI) return; // game over/deactivate if it's not AI's turn
 
                 setTimeout(() => {
                     let choice;
@@ -421,17 +424,19 @@
                     if (edgesTaken.every(t => !t)) {
                         const moves = allMoves();
                         choice = moves[Math.floor(Math.random() * moves.length)];
-                    } else {
+                    }
+                    else {
+                        // minimax logic
                         const { move } = minimax(true);
                         choice = (move !== null) ? move : allMoves()[0];
+                        // minimax logic
                     }
 
                     const ctx = apply(choice, AI);
                     render();
 
                     if (over) {
-                        setNote(endText());
-                        return;
+                        setNote(endText()); return;
                     }
 
                     if (ctx.completed.length) {
