@@ -35,6 +35,17 @@
         <div class="mt-2 flex gap-3 items-center">
             <button id="resetBtn"
                 class="border border-slate-800 bg-slate-950/70 text-slate-200 px-3 py-2 rounded-lg cursor-pointer transition hover:bg-slate-900 hover:border-slate-700">Reset</button>
+            
+            <!-- Game mode selector -->
+            <select id="modeSelect"
+                class="border border-slate-800 bg-slate-950/70 text-slate-200 px-2 py-2 rounded-lg cursor-pointer">
+                <option value="normal">Normal</option>
+                <option value="timed">Timed Challenge</option>
+                <option value="blind">Blind Mode</option>
+            </select>
+
+            <!-- Timer display -->
+            <span id="timerDisplay" class="text-xs text-slate-400 ml-2"></span>
         </div>
 
         <div class="h-px bg-slate-800/70 my-2" aria-hidden="true"></div>
@@ -98,6 +109,11 @@
             const note = document.getElementById('statusNote');
             const resetBtn = document.getElementById('resetBtn');
 
+            const modeSelect = document.getElementById('modeSelect');
+            modeSelect.addEventListener('change', () => {
+                init(); // Reset the game whenever the mode changes
+            });
+
             function buildSVG() {
                 svg.innerHTML = '';
                 for (let r = 0; r < 2; r++)
@@ -135,6 +151,43 @@
                 });
             }
 
+            // ===== Challenge & Timer Setup =====
+            let mode = "normal";
+            let timer = null, timeLeft = 5;
+
+            function startTimer() {
+                clearInterval(timer);
+                timeLeft = 5;
+                updateTimer();
+                timer = setInterval(() => {
+                    timeLeft--;
+                    updateTimer();
+                    if (timeLeft <= 0) {
+                        clearInterval(timer);
+                        if (!over) timeoutMove();
+                    }
+                }, 1000);
+            }
+
+            function timeoutMove() {
+                if (over) return;
+                stopTimer();     
+                setNote("⏰ Time’s up! AI moves.");
+                player = AI;   
+                setTimeout(aiMove, 50); // small delay so UI updates first
+            }
+
+            function stopTimer() {
+                clearInterval(timer);
+            }
+
+            function updateTimer() {
+                const el = document.getElementById('timerDisplay');
+                if (mode === "timed") el.textContent = `⏱ ${timeLeft}s`;
+                else el.textContent = '';
+            }
+            // ===== Challenge & Timer Setup =====
+
             function init() {
                 edgesTaken = Array(12).fill(false);
                 edgeOwner = Array(12).fill(-1);
@@ -144,10 +197,14 @@
                 player = HUMAN;
                 over = false;
 
+                mode = document.getElementById('modeSelect').value;
+
                 buildSVG();
                 bind();
                 render();
                 setNote("Your turn.");
+
+                if (mode === "timed") startTimer();
             }
 
             function bind() {
@@ -173,7 +230,11 @@
             }) {
                 lineEl.setAttribute('class', '');
                 if (!taken) {
-                    lineEl.classList.add('stroke-slate-500');
+                    //lineEl.classList.add('stroke-slate-500');
+                    if (mode === "blind") {
+                        lineEl.classList.add('stroke-slate-800', 'opacity-20');
+                    } else {lineEl.classList.add('stroke-slate-500');}
+
                     if (hoverable) {
                         lineEl.classList.add('hover:stroke-yellow-500', 'cursor-pointer');
                     } else lineEl.classList.add('cursor-default');
@@ -310,6 +371,15 @@
                 if (over || edgesTaken[i]) return;
                 const ctx = apply(i, who);
                 render();
+
+                // Timed
+                if (mode === "timed") stopTimer(); // Stop timer immediately
+
+                if (mode === "timed" && who === HUMAN && ctx.completed.length === 0) {
+                    startTimer();
+                }
+                // Timed
+
                 if (over) {
                     setNote(endText());
                     return;
@@ -318,22 +388,64 @@
                 if (ctx.completed.length) {
                     setNote(who === HUMAN ? "Nice! You scored — go again." : "AI scored and goes again…");
                     if (who === AI) aiMove();
-                } else {
+                    else if (who === HUMAN && mode === "timed") startTimer();
+                }
+                else {
                     if (who === HUMAN) {
                         setNote("AI is thinking…");
                         setTimeout(aiMove, 50);
-                    } else setNote("Your turn.");
+                    }
+                    else { //timer
+                        setNote("Your turn.");
+                        if (mode === "timed") startTimer(); // restart timer for next turn
+                    }
                 }
             }
 
+            // function aiMove() {
+            //     if (over) return; // game over
+            //     if (player !== AI) return; // do nothing if it's not AI's turn
+
+            //     const { move } = minimax(true);
+            //     const choice = (move !== null) ? move : allMoves()[0];
+            //     play(choice, AI);
+            // }
+
             function aiMove() {
-                if (over) return;
-                const {
-                    move
-                } = minimax(true);
-                const choice = (move !== null) ? move : allMoves()[0];
-                play(choice, AI);
+                if (over || player !== AI) return;
+
+                setTimeout(() => {
+                    let choice;
+
+                    // If board is empty, pick a random move, this is due to many possibiities (12! = 479,001,600)
+                    if (edgesTaken.every(t => !t)) {
+                        const moves = allMoves();
+                        choice = moves[Math.floor(Math.random() * moves.length)];
+                    } else {
+                        const { move } = minimax(true);
+                        choice = (move !== null) ? move : allMoves()[0];
+                    }
+
+                    const ctx = apply(choice, AI);
+                    render();
+
+                    if (over) {
+                        setNote(endText());
+                        return;
+                    }
+
+                    if (ctx.completed.length) {
+                        setNote("AI scored and goes again…");
+                        player = AI; // <— force AI to stay as current player
+                        setTimeout(aiMove, 50);
+                    } else {
+                        player = HUMAN;
+                        setNote("Your turn.");
+                        if (mode === "timed") startTimer();
+                    }
+                }, 50);
             }
+
 
             function endText() {
                 if (scoreH > scoreA) return "Game over — You win! 🎉";
